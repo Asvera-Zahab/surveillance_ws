@@ -91,10 +91,34 @@
         </sensor>
       </link>
     </model>
-    <include>
-      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Walking person</uri>
-      <name>person_1</name>
-      <pose>1 -1 0 0 0 0</pose>
-    </include>
+  
+    <!-- Patrol person (added by vision team): walk -> stay -> run -> stay, loops forever -->
+    <actor name="patrol_person">
+      <skin>
+        <filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename>
+        <scale>1.0</scale>
+      </skin>
+      <animation name="walking">
+        <filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename>
+        <scale>1.0</scale>
+        <interpolate_x>true</interpolate_x>
+      </animation>
+      <script>
+        <loop>true</loop>
+        <delay_start>0</delay_start>
+        <auto_start>true</auto_start>
+        <trajectory id="0" type="walking">
+          <!-- start at A, WALK to B (about 1.2 m/s) -->
+          <waypoint><time>0</time><pose>-2.5 2.5 1.0 0 0 -0.785</pose></waypoint>
+          <waypoint><time>6</time><pose>2.5 -2.5 1.0 0 0 -0.785</pose></waypoint>
+          <!-- STAY at B for 6 s -->
+          <waypoint><time>12</time><pose>2.5 -2.5 1.0 0 0 2.356</pose></waypoint>
+          <!-- RUN back to A (about 2.8 m/s) -->
+          <waypoint><time>14.5</time><pose>-2.5 2.5 1.0 0 0 2.356</pose></waypoint>
+          <!-- STAY at A for 6 s, then the loop restarts -->
+          <waypoint><time>20.5</time><pose>-2.5 2.5 1.0 0 0 -0.785</pose></waypoint>
+        </trajectory>
+      </script>
+    </actor>
   </world>
 </sdf>
