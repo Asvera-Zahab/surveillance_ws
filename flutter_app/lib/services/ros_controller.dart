@@ -29,7 +29,7 @@ class RosController {
   final smoothPath = ValueNotifier<List<ui.Offset>>(const []);
   final goal = ValueNotifier<GoalPose?>(null);
 
-  final cameraSource = ValueNotifier<CameraSource>(CameraSource.annotated);
+  final cameraSource = ValueNotifier<CameraSource>(CameraSource.raw);
   final fps = ValueNotifier<int>(0);
   final live = ValueNotifier<bool>(false);
   final tick = ValueNotifier<DateTime>(DateTime.now());
@@ -159,6 +159,21 @@ class RosController {
     }
   }
 
+  DateTime? _lastAnnotated;
+
+  /// Annotated (YOLO) frame: always shown while it keeps arriving.
+  void _onAnnotatedFrame(Map<String, dynamic> msg) {
+    _lastAnnotated = DateTime.now();
+    _onCamera(msg);
+  }
+
+  /// Raw frame: shown only when no annotated frame arrived recently.
+  void _onRawFrame(Map<String, dynamic> msg) {
+    final last = _lastAnnotated;
+    if (last != null && DateTime.now().difference(last).inSeconds < 3) return;
+    _onCamera(msg);
+  }
+
   void _onActivity(Map<String, dynamic> msg) {
     final label = (msg['data'] as String? ?? '').trim();
     if (label.isEmpty || label == activity.value) return;
@@ -265,33 +280,39 @@ class RosController {
     final w = (q['w'] as num).toDouble();
     return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
   }
-
-  String _topicFor(CameraSource s) => s == CameraSource.annotated
-      ? Topics.cameraAnnotated
-      : s == CameraSource.robot
-          ? Topics.cameraRobot
-          : Topics.cameraRaw;
+  List<String> _topicsFor(CameraSource s) => s == CameraSource.robot
+      ? [Topics.cameraRobot]
+      : [Topics.cameraAnnotated, Topics.cameraRaw];
 
   void _subscribeCamera(CameraSource s) {
-    _ros.subscribe(
-      _topicFor(s),
-      MsgTypes.compressedImage,
-      _onCamera,
-      throttleMs: 80,
-    );
+    for (final t in _topicsFor(s)) {
+      _ros.subscribe(
+        t,
+        MsgTypes.compressedImage,
+        t == Topics.cameraAnnotated
+            ? _onAnnotatedFrame
+            : t == Topics.cameraRobot
+                ? _onCamera
+                : _onRawFrame,
+        throttleMs: 80,
+      );
+    }
   }
 
-  /// Switch between the YOLO annotated feed and the raw surveillance camera.
+  /// Switch between the surveillance camera (YOLO boxes when the node runs,
+  /// raw video otherwise) and the robot's onboard camera.
   void setCameraSource(CameraSource s) {
     if (s == cameraSource.value) return;
-    _ros.unsubscribe(_topicFor(cameraSource.value));
+    for (final t in _topicsFor(cameraSource.value)) {
+      _ros.unsubscribe(t);
+    }
     frame.value = null;
     live.value = false;
     _lastFrame = null;
+    _lastAnnotated = null;
     cameraSource.value = s;
     _subscribeCamera(s);
   }
-
   // ---------------------------------------------------------- diagnostics
 
   Map<String, TopicStat> get topicStats => _ros.stats;
