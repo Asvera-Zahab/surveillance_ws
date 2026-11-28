@@ -105,6 +105,19 @@ class LauncherPage extends StatelessWidget {
                 label: const Text('Stop all'),
               ),
               const Spacer(),
+              ValueListenableBuilder<bool>(
+                valueListenable: lc.softwareRendering,
+                builder: (_, v, __) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Switch(
+                        value: v,
+                        onChanged: (x) => lc.softwareRendering.value = x),
+                    const Text('Software rendering'),
+                    const SizedBox(width: 16),
+                  ],
+                ),
+              ),
               SizedBox(
                 width: 220,
                 child: TextFormField(

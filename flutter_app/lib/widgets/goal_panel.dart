@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,7 +9,7 @@ import '../models/models.dart';
 import '../services/ros_controller.dart';
 import 'panel.dart';
 
-/// Type a goal (x, y, heading) instead of clicking the map.
+/// Type a pose (x, y, heading) to send as a goal, or as the initial pose.
 class GoalPanel extends StatefulWidget {
   const GoalPanel({super.key});
 
@@ -37,7 +39,8 @@ class _GoalPanelState extends State<GoalPanel> {
         ),
       );
 
-  void _send(RosController ros) {
+  /// Returns [x, y, yaw in radians], or null (and shows a message).
+  List<double>? _read() {
     final x = double.tryParse(_x.text.trim());
     final y = double.tryParse(_y.text.trim());
     final h = double.tryParse(_h.text.trim());
@@ -45,17 +48,17 @@ class _GoalPanelState extends State<GoalPanel> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter numbers for x, y and heading.')),
       );
-      return;
+      return null;
     }
-    ros.sendGoal(x, y, h * 3.141592653589793 / 180);
+    return [x, y, h * math.pi / 180];
   }
 
   @override
   Widget build(BuildContext context) {
     final ros = context.read<RosController>();
     return Panel(
-      title: 'Send goal',
-      trailing: const Text(Topics.goalPose,
+      title: 'Send pose',
+      trailing: const Text('${Topics.goalPose}, ${Topics.initialPose}',
           style: TextStyle(fontSize: 12, color: AppColors.muted)),
       child: ValueListenableBuilder<LinkStatus>(
         valueListenable: ros.status,
@@ -78,7 +81,12 @@ class _GoalPanelState extends State<GoalPanel> {
                 Row(children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: on ? () => _send(ros) : null,
+                      onPressed: on
+                          ? () {
+                              final v = _read();
+                              if (v != null) ros.sendGoal(v[0], v[1], v[2]);
+                            }
+                          : null,
                       icon: const Icon(Icons.flag_outlined),
                       label: const Text('Send goal'),
                     ),
@@ -94,6 +102,17 @@ class _GoalPanelState extends State<GoalPanel> {
                     ),
                   ),
                 ]),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: on
+                      ? () {
+                          final v = _read();
+                          if (v != null) ros.sendInitialPose(v[0], v[1], v[2]);
+                        }
+                      : null,
+                  icon: const Icon(Icons.my_location),
+                  label: const Text('Set initial pose (for AMCL)'),
+                ),
               ],
             ),
           );

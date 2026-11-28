@@ -9,6 +9,7 @@ import '../widgets/connection_bar.dart';
 import 'activity_page.dart';
 import 'camera_page.dart';
 import 'dashboard_page.dart';
+import 'diagnostics_page.dart';
 import 'launcher_page.dart';
 import 'map_page.dart';
 
@@ -46,6 +47,7 @@ class _AppShellState extends State<AppShell> {
     MapPage(),
     ActivityPage(),
     LauncherPage(),
+    DiagnosticsPage(),
   ];
 
   @override
@@ -96,6 +98,11 @@ class _AppShellState extends State<AppShell> {
                       icon: Icon(Icons.rocket_launch_outlined),
                       selectedIcon: Icon(Icons.rocket_launch),
                       label: Text('Launcher'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.fact_check_outlined),
+                      selectedIcon: Icon(Icons.fact_check),
+                      label: Text('Check'),
                     ),
                   ],
                 ),

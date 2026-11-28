@@ -23,7 +23,7 @@ class MapPage extends StatelessWidget {
               children: [
                 Expanded(child: PathPanel()),
                 SizedBox(height: 14),
-                SizedBox(height: 230, child: GoalPanel()),
+                SizedBox(height: 260, child: GoalPanel()),
               ],
             ),
           ),

@@ -101,7 +101,7 @@ class _MapPanelState extends State<MapPanel>
         builder: (_, p, __) {
           final text = p == null
               ? 'Robot position unknown (waiting for /amcl_pose)'
-              : 'x ${p.x.toStringAsFixed(2)} m    y ${p.y.toStringAsFixed(2)} m    heading ${(p.yaw * 180 / math.pi).toStringAsFixed(0)}°';
+              : 'x ${p.x.toStringAsFixed(2)} m    y ${p.y.toStringAsFixed(2)} m    heading ${(p.yaw * 180 / math.pi).toStringAsFixed(0)}°${ros.poseSource.value == 'odometry' ? '   (from odometry)' : ''}';
           return _pill(Text(text, style: const TextStyle(fontSize: 12)));
         },
       );
@@ -111,9 +111,27 @@ class _MapPanelState extends State<MapPanel>
     final ros = context.read<RosController>();
     return Panel(
       title: 'Map and navigation',
-      trailing: const Text(
-        'Click to set a goal, drag to set heading',
-        style: TextStyle(fontSize: 12, color: AppColors.muted),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Click to set a goal, drag to set heading',
+            style: TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+          IconButton(
+            tooltip: 'Reload map from map_server',
+            icon: const Icon(Icons.refresh, size: 20),
+            onPressed: () async {
+              final ok = await ros.reloadMap();
+              if (!ok && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text(
+                      'No map available. Connect first, and start Map server in the Launcher.'),
+                ));
+              }
+            },
+          ),
+        ],
       ),
       child: Container(
         color: const Color(0xFFF6F8FA),
@@ -124,7 +142,7 @@ class _MapPanelState extends State<MapPanel>
               return const EmptyState(
                 icon: Icons.map_outlined,
                 message:
-                    'No map received on /map. Start navigation (map server) and connect.',
+                    'No map received yet. Start "Map server" in the Launcher (it needs maps/surveillance_map.yaml), connect, then press the reload button above.',
               );
             }
             return LayoutBuilder(builder: (context, box) {

@@ -17,6 +17,8 @@ class Topics {
   static const smoothPath = '/smooth_path';
   static const goalPose = '/goal_pose';
   static const cmdVel = '/cmd_vel';
+  static const odom = '/odom';
+  static const initialPose = '/initialpose';
 }
 
 class MsgTypes {
@@ -28,4 +30,5 @@ class MsgTypes {
   static const path = 'nav_msgs/msg/Path';
   static const poseStamped = 'geometry_msgs/msg/PoseStamped';
   static const twistStamped = 'geometry_msgs/msg/TwistStamped';
+  static const odometry = 'nav_msgs/msg/Odometry';
 }

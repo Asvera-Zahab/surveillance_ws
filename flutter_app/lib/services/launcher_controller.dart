@@ -32,6 +32,8 @@ class LauncherController {
   /// Name shown by `wsl -l -v` in PowerShell.
   final distro = ValueNotifier<String>('Ubuntu-24.04');
   final selected = ValueNotifier<String>('gazebo');
+  /// Turn on if the Gazebo window crashes or renders badly under WSL.
+  final softwareRendering = ValueNotifier<bool>(false);
   final logTick = ValueNotifier<int>(0);
 
   static const defs = [
@@ -45,6 +47,17 @@ class LauncherController {
         'gz si[m]',
         'parameter_brid[g]e',
         'robot_state_publishe[r]',
+      ],
+    ),
+    ProcDef(
+      key: 'map_view',
+      title: 'Map server',
+      subtitle: 'Simple option: map + odometry. Not together with AMCL',
+      command: 'ros2 launch surveillance_bringup map_view.launch.py',
+      kill: [
+        'map_serve[r]',
+        'lifecycle_manage[r]',
+        'static_transform_publishe[r]',
       ],
     ),
     ProcDef(
@@ -72,7 +85,7 @@ class LauncherController {
     ProcDef(
       key: 'localization',
       title: 'Localization (AMCL)',
-      subtitle: 'Needs the saved map in surveillance_bringup/maps',
+      subtitle: 'Replaces Map server (has its own). Then Set initial pose',
       command:
           'ros2 launch nav2_bringup localization_launch.py map:=\$HOME/surveillance_ws/src/surveillance_bringup/maps/surveillance_map.yaml use_sim_time:=True',
       kill: ['localization_launc[h]', 'nav2_amc[l]', 'nav2_map_serve[r]', 'lifecycle_manage[r]'],
@@ -110,6 +123,7 @@ class LauncherController {
       'source /opt/ros/jazzy/setup.bash; '
       'if [ -f ~/surveillance_ws/install/setup.bash ]; then source ~/surveillance_ws/install/setup.bash; fi; '
       'export TURTLEBOT3_MODEL=waffle; export ROS_DOMAIN_ID=30; export PYTHONUNBUFFERED=1; '
+      '${softwareRendering.value ? 'export LIBGL_ALWAYS_SOFTWARE=1; ' : ''}'
       'exec $cmd';
 
   static final _ansi = RegExp(r'\x1B\[[0-9;]*[A-Za-z]');
@@ -190,6 +204,7 @@ class LauncherController {
   Future<void> startAll() async {
     const seq = [
       ['gazebo', 10],
+      ['map_view', 3],
       ['rosbridge', 4],
       ['cam_compress', 1],
       ['yolo', 2],
@@ -216,6 +231,7 @@ class LauncherController {
       s.dispose();
     }
     distro.dispose();
+    softwareRendering.dispose();
     selected.dispose();
     logTick.dispose();
   }

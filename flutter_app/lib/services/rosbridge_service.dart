@@ -5,6 +5,12 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 typedef MsgHandler = void Function(Map<String, dynamic> msg);
 
+/// How many messages arrived on a topic, and when the last one came.
+class TopicStat {
+  int count = 0;
+  DateTime? last;
+}
+
 /// Thin rosbridge v2 protocol client (JSON over WebSocket).
 class RosbridgeService {
   WebSocketChannel? _channel;
@@ -13,6 +19,12 @@ class RosbridgeService {
   final Map<String, MsgHandler> _handlers = {};
   final Map<String, Map<String, dynamic>> _subscriptions = {};
   final Map<String, Map<String, dynamic>> _adverts = {};
+  final Map<String, Completer<Map<String, dynamic>>> _calls = {};
+  final Map<String, TopicStat> stats = {};
+
+  /// rosbridge reports problems (wrong message type, etc.) as status messages.
+  void Function(String level, String msg)? onStatus;
+  int _callId = 0;
 
   /// Called when an open connection drops unexpectedly.
   void Function()? onClosed;
@@ -31,6 +43,7 @@ class RosbridgeService {
       rethrow;
     }
     _channel = ch;
+    stats.clear();
     _sub = ch.stream.listen(
       _onData,
       onDone: _handleClosed,
@@ -67,7 +80,24 @@ class RosbridgeService {
   void _onData(dynamic raw) {
     try {
       final decoded = jsonDecode(raw as String);
+      if (decoded is Map<String, dynamic> && decoded['op'] == 'status') {
+        onStatus?.call('${decoded['level']}', '${decoded['msg']}');
+        return;
+      }
+      if (decoded is Map<String, dynamic> && decoded['op'] == 'service_response') {
+        final c = _calls.remove(decoded['id']);
+        final v = decoded['values'];
+        if (c != null && !c.isCompleted) {
+          c.complete(decoded['result'] == true && v is Map
+              ? Map<String, dynamic>.from(v)
+              : <String, dynamic>{});
+        }
+        return;
+      }
       if (decoded is Map<String, dynamic> && decoded['op'] == 'publish') {
+        final st = stats.putIfAbsent('${decoded['topic']}', () => TopicStat());
+        st.count++;
+        st.last = DateTime.now();
         final handler = _handlers[decoded['topic']];
         final msg = decoded['msg'];
         if (handler != null && msg is Map<String, dynamic>) handler(msg);
@@ -94,6 +124,32 @@ class RosbridgeService {
     };
     _subscriptions[topic] = m;
     _send(m);
+  }
+
+  /// Calls a ROS service through rosbridge. Returns null on timeout/failure.
+  Future<Map<String, dynamic>?> callService(
+    String service,
+    String? type, {
+    Map<String, dynamic> args = const {},
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (_channel == null) return null;
+    final id = 'call_${_callId++}';
+    final c = Completer<Map<String, dynamic>>();
+    _calls[id] = c;
+    _send({
+      'op': 'call_service',
+      'id': id,
+      'service': service,
+      if (type != null) 'type': type,
+      'args': args,
+    });
+    try {
+      return await c.future.timeout(timeout);
+    } catch (_) {
+      _calls.remove(id);
+      return null;
+    }
   }
 
   void unsubscribe(String topic) {

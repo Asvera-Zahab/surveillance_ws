@@ -38,6 +38,10 @@ class RosController {
   Timer? _ticker;
 
   DemoSource? _demo;
+  final poseSource = ValueNotifier<String>('');
+  final rosMessages = ValueNotifier<List<String>>(const []);
+  DateTime? _lastAmcl;
+  Timer? _mapWatch;
   final demo = ValueNotifier<bool>(false);
 
   String _url = Config.defaultUrl;
@@ -47,6 +51,10 @@ class RosController {
 
   RosController() {
     _ros.onClosed = _onClosed;
+    _ros.onStatus = (level, msg) {
+      final l = ['[$level] $msg', ...rosMessages.value];
+      rosMessages.value = l.length > 30 ? l.sublist(0, 30) : l;
+    };
     _registerTopics();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       fps.value = _frames;
@@ -71,6 +79,16 @@ class RosController {
       await _ros.connect(_url);
       status.value = LinkStatus.connected;
       statusMessage.value = 'Connected to $_url';
+      // /map is published once. If it never arrives (QoS mismatch), ask the
+      // map server for it directly.
+      _mapWatch?.cancel();
+      _mapWatch = Timer(const Duration(seconds: 3), () {
+        if (status.value == LinkStatus.connected &&
+            map.value == null &&
+            _demo == null) {
+          loadMapFromService();
+        }
+      });
     } catch (_) {
       status.value = LinkStatus.disconnected;
       statusMessage.value =
@@ -110,11 +128,14 @@ class RosController {
   void _registerTopics() {
     _ros.advertise(Topics.goalPose, MsgTypes.poseStamped);
     _ros.advertise(Topics.cmdVel, MsgTypes.twistStamped);
+    _ros.advertise(Topics.initialPose, MsgTypes.poseWithCovStamped);
 
     _subscribeCamera(cameraSource.value);
     _ros.subscribe(Topics.personActivity, MsgTypes.string, _onActivity);
     _ros.subscribe(Topics.map, MsgTypes.occupancyGrid, _onMap);
     _ros.subscribe(Topics.amclPose, MsgTypes.poseWithCovStamped, _onPose);
+    // Fallback when AMCL is not running: robot position from odometry.
+    _ros.subscribe(Topics.odom, MsgTypes.odometry, _onOdom, throttleMs: 100);
     _ros.subscribe(
       Topics.plan,
       MsgTypes.path,
@@ -151,6 +172,23 @@ class RosController {
     if (p == null) return;
     final pos = p['position'];
     final q = p['orientation'];
+    _lastAmcl = DateTime.now();
+    poseSource.value = 'AMCL';
+    pose.value = RobotPose(
+      (pos['x'] as num).toDouble(),
+      (pos['y'] as num).toDouble(),
+      _yawFromQuat(q),
+    );
+  }
+
+  void _onOdom(Map<String, dynamic> msg) {
+    final last = _lastAmcl;
+    if (last != null && DateTime.now().difference(last).inSeconds < 3) return;
+    final p = msg['pose']?['pose'];
+    if (p == null) return;
+    final pos = p['position'];
+    final q = p['orientation'];
+    poseSource.value = 'odometry';
     pose.value = RobotPose(
       (pos['x'] as num).toDouble(),
       (pos['y'] as num).toDouble(),
@@ -173,7 +211,14 @@ class RosController {
     final info = msg['info'];
     final w = (info['width'] as num).toInt();
     final h = (info['height'] as num).toInt();
-    final data = msg['data'] as List;
+    final rawData = msg['data'];
+    final List<int> data;
+    if (rawData is String) {
+      // Some rosbridge setups send int8[] as base64.
+      data = [for (final b in base64Decode(rawData)) b > 127 ? b - 256 : b];
+    } else {
+      data = [for (final v in rawData as List) (v as num).toInt()];
+    }
     if (w == 0 || h == 0 || data.length < w * h) return;
 
     final pixels = Uint8List(w * h * 4);
@@ -243,6 +288,75 @@ class RosController {
     _lastFrame = null;
     cameraSource.value = s;
     _subscribeCamera(s);
+  }
+
+  // ---------------------------------------------------------- diagnostics
+
+  Map<String, TopicStat> get topicStats => _ros.stats;
+
+  /// Nodes publishing / subscribing a topic, via rosapi. Null = unknown.
+  Future<List<String>?> publishersOf(String topic) =>
+      _nodesOf('/rosapi/publishers', 'publishers', topic);
+  Future<List<String>?> subscribersOf(String topic) =>
+      _nodesOf('/rosapi/subscribers', 'subscribers', topic);
+
+  Future<List<String>?> _nodesOf(
+      String service, String key, String topic) async {
+    final r = await _ros.callService(service, null,
+        args: {'topic': topic}, timeout: const Duration(seconds: 3));
+    final v = r?[key];
+    if (v is List) return [for (final n in v) '$n'];
+    return null;
+  }
+
+  // ----------------------------------------------------------------- map
+
+  /// Asks nav2's map_server for the map (service /map_server/map).
+  Future<bool> loadMapFromService() async {
+    final r = await _ros.callService('/map_server/map', 'nav_msgs/srv/GetMap');
+    final m = r?['map'];
+    if (m is Map<String, dynamic>) {
+      await _onMap(m);
+      return true;
+    }
+    return false;
+  }
+
+  /// Reload button: true if a map is now available.
+  Future<bool> reloadMap() async {
+    if (_demo != null) return true;
+    if (status.value != LinkStatus.connected) return false;
+    return loadMapFromService();
+  }
+
+  /// Tells AMCL where the robot is (publishes /initialpose).
+  void sendInitialPose(double x, double y, double yaw) {
+    if (_demo != null) {
+      _demo!.setPose(x, y, yaw);
+      return;
+    }
+    final cov = List<double>.filled(36, 0.0);
+    cov[0] = 0.25;
+    cov[7] = 0.25;
+    cov[35] = 0.0685;
+    _ros.publish(Topics.initialPose, {
+      'header': {
+        'stamp': {'sec': 0, 'nanosec': 0},
+        'frame_id': 'map',
+      },
+      'pose': {
+        'pose': {
+          'position': {'x': x, 'y': y, 'z': 0.0},
+          'orientation': {
+            'x': 0.0,
+            'y': 0.0,
+            'z': math.sin(yaw / 2),
+            'w': math.cos(yaw / 2),
+          },
+        },
+        'covariance': cov,
+      },
+    });
   }
 
   // ---------------------------------------------------------- demo mode
@@ -340,6 +454,7 @@ class RosController {
     _wantConnected = false;
     _retry?.cancel();
     _ticker?.cancel();
+    _mapWatch?.cancel();
     _demo?.stop();
     _ros.disconnect();
     for (final n in [
@@ -358,6 +473,8 @@ class RosController {
       live,
       tick,
       demo,
+      poseSource,
+      rosMessages,
     ]) {
       n.dispose();
     }

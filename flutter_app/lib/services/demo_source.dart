@@ -49,6 +49,12 @@ class DemoSource {
     _gy = gy;
   }
 
+  void setPose(double nx, double ny, double nyaw) {
+    x = nx.clamp(-4.5, 4.5).toDouble();
+    y = ny.clamp(-4.5, 4.5).toDouble();
+    yaw = nyaw;
+  }
+
   void setVelocity(double v, double w) {
     _v = v;
     _w = w;
