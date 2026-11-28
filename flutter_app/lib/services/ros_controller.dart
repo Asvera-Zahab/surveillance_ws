@@ -268,7 +268,9 @@ class RosController {
 
   String _topicFor(CameraSource s) => s == CameraSource.annotated
       ? Topics.cameraAnnotated
-      : Topics.cameraRaw;
+      : s == CameraSource.robot
+          ? Topics.cameraRobot
+          : Topics.cameraRaw;
 
   void _subscribeCamera(CameraSource s) {
     _ros.subscribe(

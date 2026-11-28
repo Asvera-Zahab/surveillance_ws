@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 enum LinkStatus { disconnected, connecting, connected }
 
-enum CameraSource { annotated, raw }
+enum CameraSource { annotated, raw, robot }
 
 class RobotPose {
   final double x;

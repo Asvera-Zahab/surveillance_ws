@@ -33,6 +33,8 @@ class CameraPanel extends StatelessWidget {
               ButtonSegment(
                   value: CameraSource.annotated, label: Text('YOLO view')),
               ButtonSegment(value: CameraSource.raw, label: Text('Raw camera')),
+              ButtonSegment(
+                  value: CameraSource.robot, label: Text('Robot view')),
             ],
             selected: {src},
             onSelectionChanged: (s) => ros.setCameraSource(s.first),
@@ -54,7 +56,9 @@ class CameraPanel extends StatelessWidget {
                       icon: Icons.videocam_off_outlined,
                       message: src == CameraSource.annotated
                           ? 'No YOLO frames yet. Connect, then start the world and yolo_node.'
-                          : 'No raw frames yet. The raw view needs the cam_compress node running.',
+                          : src == CameraSource.robot
+                              ? 'No robot frames yet. Check the robot camera topic.'
+                              : 'No raw frames yet. The raw view needs the cam_compress node running.',
                     ),
                   )
                 else
@@ -100,7 +104,7 @@ class CameraPanel extends StatelessWidget {
                         ValueListenableBuilder<DateTime>(
                       valueListenable: ros.tick,
                       builder: (_, t, __) => Text(
-                        '${src == CameraSource.annotated ? Topics.cameraAnnotated : Topics.cameraRaw}\n${_stamp(t)}',
+                        '${src == CameraSource.annotated ? Topics.cameraAnnotated : src == CameraSource.robot ? Topics.cameraRobot : Topics.cameraRaw}\n${_stamp(t)}',
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 12,

@@ -10,6 +10,8 @@ class Topics {
   static const cameraAnnotated = '/yolo/annotated/compressed';
   /// Needs the cam_compress node (image_transport republish raw -> compressed).
   static const cameraRaw = '/surveillance_camera/image_raw/compressed';
+    /// Robot's onboard camera (first-person view).
+  static const cameraRobot = '/camera/image_raw/compressed';
   static const personActivity = '/person_activity';
   static const map = '/map';
   static const amclPose = '/amcl_pose';
