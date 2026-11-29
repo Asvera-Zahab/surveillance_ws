@@ -1,0 +1,8 @@
+{
+  "screens": {
+    "camera": { "description": "Live camera panel (YOLO view or raw camera)" },
+    "activity": { "description": "Person activity: Walking, Staying, Running" },
+    "map": { "description": "2D map, robot position and navigation goal" },
+    "manual_control": { "description": "Manual drive pad for the robot" }
+  }
+}
