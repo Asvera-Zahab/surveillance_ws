@@ -26,4 +26,10 @@ def generate_launch_description():
                 'suspicious_sec': LaunchConfiguration('suspicious_sec'),
             }],
         ),
+        Node(
+            package='vision_perception',
+            executable='person_responder',
+            name='person_responder',
+            output='screen',
+        ),
     ])

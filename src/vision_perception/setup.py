@@ -26,6 +26,7 @@ setup(
     entry_points={
         'console_scripts': [
 		 'yolo_node = vision_perception.yolo_node:main',
+        'person_responder = vision_perception.person_responder:main',
         ],
     },
 )

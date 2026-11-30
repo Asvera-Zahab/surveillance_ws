@@ -8,3 +8,4 @@ tmux new-window -t robot -n loc "$SRC && ros2 launch nav2_bringup localization_l
 sleep 10
 tmux new-window -t robot -n nav "$SRC && ros2 launch custom_navigation custom_nav.launch.py; bash"
 tmux attach -t robot
+tmux new-window -t robot -n vision "$SRC && ros2 launch vision_perception vision.launch.py; bash"

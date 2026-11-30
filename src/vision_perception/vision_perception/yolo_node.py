@@ -10,6 +10,8 @@ from sensor_msgs.msg import Image, CompressedImage
 from std_msgs.msg import String
 from ultralytics import YOLO
 
+from vision_perception.ground_projection import GroundProjector
+
 try:
     from cv_bridge import CvBridge
 except Exception:
@@ -36,6 +38,14 @@ class YoloNode(Node):
         self.declare_parameter('window_sec', 1.0)      # seconds of movement to average
         self.declare_parameter('suspicious_sec', 5.0)  # staying this long = suspicious
         self.declare_parameter('lost_sec', 2.0)        # forget a person unseen this long
+        # fixed Gazebo camera pose (from surveillance_world.sdf), used to find the
+        # person's position on the map floor
+        self.declare_parameter('cam_x', -4.5)
+        self.declare_parameter('cam_y', -4.5)
+        self.declare_parameter('cam_z', 2.5)
+        self.declare_parameter('cam_pitch', 0.5)
+        self.declare_parameter('cam_yaw', 0.785)
+        self.declare_parameter('cam_hfov', 1.2)
 
         self.stay_thresh = float(self.get_parameter('stay_thresh').value)
         self.run_thresh = float(self.get_parameter('run_thresh').value)
@@ -48,6 +58,9 @@ class YoloNode(Node):
         self.print_speed = as_bool(self.get_parameter('print_speed').value)
 
         self.model = YOLO('yolov8n.pt')
+        self.projector = GroundProjector(
+            *[float(self.get_parameter(n).value) for n in
+              ('cam_x', 'cam_y', 'cam_z', 'cam_pitch', 'cam_yaw', 'cam_hfov')])
         self.bridge = CvBridge() if CvBridge else None
         self.history = {}       # id -> deque of (time, cx, cy, height)
         self.stay_since = {}    # id -> time the person stopped moving
@@ -60,6 +73,8 @@ class YoloNode(Node):
         # /person_activities = every person with their ID, as JSON text
         self.pub_activity = self.create_publisher(String, '/person_activity', 10)
         self.pub_activities = self.create_publisher(String, '/person_activities', 10)
+        # /person_target = biggest person: id, activity, suspicious flag and map x, y
+        self.pub_target = self.create_publisher(String, '/person_target', 10)
         self.pub_image = self.create_publisher(
             CompressedImage, '/yolo/annotated/compressed', 10)
 
@@ -155,13 +170,17 @@ class YoloNode(Node):
             self.last_label.clear()
             self.alerted.clear()
 
-        main_label, main_area = None, 0
+        main_label, main_area, main_target = None, 0, None
+        img_h, img_w = frame.shape[:2]
+        if (img_w, img_h) != (self.projector.w, self.projector.h):
+            self.projector.set_size(img_w, img_h)
         labels = {}   # id -> activity, for /person_activities
         for x1, y1, x2, y2, tid in dets:
             cx, cy, h = (x1 + x2) / 2, (y1 + y2) / 2, y2 - y1
             label, speed = self.classify(tid, cx, cy, h, t)
             text = f'ID{tid}'
             color = (255, 255, 255)
+            suspicious = False
             if label:
                 labels[str(tid)] = label
                 text += f' {label} {speed:.2f}'
@@ -182,6 +201,7 @@ class YoloNode(Node):
                     dur = t - start
                     if dur >= self.suspicious_sec:
                         text += ' SUSPICIOUS'
+                        suspicious = True
                         if tid not in self.alerted:
                             self.alerted.add(tid)
                             self.get_logger().warn(
@@ -192,6 +212,7 @@ class YoloNode(Node):
                 area = (x2 - x1) * h
                 if area > main_area:
                     main_area, main_label = area, label
+                    main_target = (tid, label, suspicious, (x1 + x2) / 2, y2)
 
             cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), color, 2)
             cv2.putText(frame, text, (int(x1), max(int(y1) - 8, 15)),
@@ -202,6 +223,13 @@ class YoloNode(Node):
         if labels:
             self.pub_activities.publish(
                 String(data=json.dumps(labels, sort_keys=True)))
+        if main_target and not self.get_parameter('video_path').value:
+            tid, label, suspicious, u, v = main_target   # (u, v) = feet of the person
+            xy = self.projector.pixel_to_ground(u, v)
+            if xy is not None:
+                self.pub_target.publish(String(data=json.dumps({
+                    'id': tid, 'label': label, 'suspicious': suspicious,
+                    'x': round(xy[0], 2), 'y': round(xy[1], 2)})))
 
         out = CompressedImage()
         out.header.stamp = self.get_clock().now().to_msg()
