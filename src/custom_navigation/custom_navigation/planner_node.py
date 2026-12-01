@@ -60,8 +60,13 @@ class PlannerNode(Node):
                              durability=DurabilityPolicy.TRANSIENT_LOCAL,
                              reliability=ReliabilityPolicy.RELIABLE)
         self.create_subscription(OccupancyGrid, '/map', self.on_map, map_qos)
+        # AMCL publishes /amcl_pose transient-local and only when the robot moves,
+        # so a late-starting planner must ask for the last pose it already sent.
+        pose_qos = QoSProfile(depth=1,
+                              durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                              reliability=ReliabilityPolicy.RELIABLE)
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose',
-                                 self.on_pose, 10)
+                                 self.on_pose, pose_qos)
         self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, 10)
 
         self.plan_pub = self.create_publisher(Path, '/plan', 10)

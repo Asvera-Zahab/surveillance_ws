@@ -78,9 +78,13 @@ class LauncherController {
     ProcDef(
       key: 'yolo',
       title: 'YOLO perception',
-      subtitle: "Ayesha's node: detection and activity",
-      command: 'ros2 run vision_perception yolo_node',
-      kill: ['yolo_nod[e]'],
+      subtitle: "Ayesha's YOLO node plus person_responder (suspicious person -> goal)",
+      command: 'ros2 launch vision_perception vision.launch.py',
+      kill: [
+        'vision.launc[h]',
+        'yolo_nod[e]',
+        'person_responde[r]',
+      ],
     ),
     ProcDef(
       key: 'localization',
@@ -203,8 +207,8 @@ class LauncherController {
   /// Bring up the complete real stack in dependency order, then connect.
   Future<void> startAll() async {
     const seq = [
-      ['gazebo', 10],
-      ['localization', 3],
+      ['gazebo', 20],
+      ['localization', 8],
       ['custom_nav', 2],
       ['rosbridge', 4],
       ['cam_compress', 1],
@@ -215,7 +219,15 @@ class LauncherController {
       await start(s[0] as String);
       if (!sim) await Future.delayed(Duration(seconds: s[1] as int));
     }
-    if (!sim) await ros.connect(ros.url);
+    if (!sim) {
+      await ros.connect(ros.url);
+      // The robot spawns at the world origin; tell AMCL so goals work at once.
+      // Sent twice: a message sent before AMCL is active is silently lost.
+      for (var i = 0; i < 2; i++) {
+        await Future.delayed(const Duration(seconds: 3));
+        ros.sendInitialPose(0.0, 0.0, 0.0);
+      }
+    }
   }
 
   Future<void> stopAll() async {

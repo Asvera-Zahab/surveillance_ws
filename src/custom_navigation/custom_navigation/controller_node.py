@@ -100,6 +100,11 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
+        if rclpy.ok():
+            try:
+                node.publish_cmd(0.0, 0.0)   # never leave the robot driving
+            except Exception:
+                pass
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

@@ -29,7 +29,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-		  'planner_node = custom_navigation.planner_node:main',
+        'planner_node = custom_navigation.planner_node:main',
         'controller_node = custom_navigation.controller_node:main',
         ],
     },

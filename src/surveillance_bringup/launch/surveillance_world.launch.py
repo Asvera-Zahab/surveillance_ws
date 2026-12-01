@@ -1,7 +1,8 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 
@@ -13,10 +14,19 @@ def generate_launch_description():
 
     world = os.path.join(bringup, 'worlds', 'surveillance_world.sdf')
 
+    headless = DeclareLaunchArgument(
+        'headless', default_value='false',
+        description='true = no Gazebo window (server only); lighter on WSL2')
+    # -s runs the server without the GUI; --headless-rendering lets the camera
+    # sensor still render without a display.
+    gz_flags = PythonExpression(
+        ["'-r -s --headless-rendering ' if '", LaunchConfiguration('headless'),
+         "' == 'true' else '-r '"])
+
     gz_sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(ros_gz_sim, 'launch', 'gz_sim.launch.py')),
-        launch_arguments={'gz_args': '-r ' + world}.items())
+        launch_arguments={'gz_args': [gz_flags, world]}.items())
 
     robot_state = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -34,4 +44,4 @@ def generate_launch_description():
         arguments=['/surveillance_camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image'],
         output='screen')
 
-    return LaunchDescription([gz_sim, robot_state, spawn_robot, camera_bridge])
+    return LaunchDescription([headless, gz_sim, robot_state, spawn_robot, camera_bridge])

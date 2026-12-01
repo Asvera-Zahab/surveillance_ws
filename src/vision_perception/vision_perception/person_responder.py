@@ -1,11 +1,13 @@
 """Send the robot toward a suspicious person (reads /person_target, writes /goal_pose)."""
-import json
 import math
 
 import rclpy
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
+
+from vision_perception.standoff import parse_target, standoff_goal
 
 
 class PersonResponder(Node):
@@ -28,7 +30,12 @@ class PersonResponder(Node):
         self.warned_pose = False
 
         self.goal_pub = self.create_publisher(PoseStamped, '/goal_pose', 10)
-        self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self.on_pose, 10)
+        # AMCL latches /amcl_pose and only republishes when the robot moves, so
+        # ask for the last pose it already sent (transient-local).
+        pose_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                              reliability=ReliabilityPolicy.RELIABLE)
+        self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose',
+                                 self.on_pose, pose_qos)
         self.create_subscription(String, '/person_target', self.on_target, 10)
         self.create_timer(1.0, self.on_timer)
         self.get_logger().info('person_responder started')
@@ -42,12 +49,11 @@ class PersonResponder(Node):
             self.maybe_send_goal(px, py, self.get_clock().now())
 
     def on_target(self, msg):
-        try:
-            t = json.loads(msg.data)
-            px, py, suspicious = float(t['x']), float(t['y']), bool(t['suspicious'])
-        except (ValueError, KeyError, TypeError):
+        parsed = parse_target(msg.data)
+        if parsed is None:
             self.get_logger().warn('bad /person_target message ignored')
             return
+        px, py, suspicious = parsed
         if not suspicious:
             return
         now = self.get_clock().now()
@@ -69,13 +75,10 @@ class PersonResponder(Node):
         self.send_goal(px, py, now)
 
     def send_goal(self, px, py, now):
-        rx, ry = self.robot
-        dist = math.hypot(px - rx, py - ry)
-        if dist < self.standoff + 0.3:
+        result = standoff_goal(self.robot, (px, py), self.standoff)
+        if result is None:
             return   # already close enough
-        ux, uy = (rx - px) / dist, (ry - py) / dist       # from person toward robot
-        gx, gy = px + ux * self.standoff, py + uy * self.standoff
-        yaw = math.atan2(py - gy, px - gx)                 # face the person
+        gx, gy, yaw = result
         goal = PoseStamped()
         goal.header.frame_id = 'map'
         goal.header.stamp = now.to_msg()

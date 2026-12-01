@@ -111,12 +111,13 @@
           <!-- start at A, WALK to B (about 1.2 m/s) -->
           <waypoint><time>0</time><pose>-2.5 2.5 1.0 0 0 -0.785</pose></waypoint>
           <waypoint><time>6</time><pose>2.5 -2.5 1.0 0 0 -0.785</pose></waypoint>
-          <!-- STAY at B for 6 s -->
-          <waypoint><time>12</time><pose>2.5 -2.5 1.0 0 0 2.356</pose></waypoint>
+          <!-- STAY at B for 10 s (the vision node needs about 1 s to see the stop,
+               then suspicious_sec = 5 s, so 6 s was too tight to be reliable) -->
+          <waypoint><time>16</time><pose>2.5 -2.5 1.0 0 0 2.356</pose></waypoint>
           <!-- RUN back to A (about 2.8 m/s) -->
-          <waypoint><time>14.5</time><pose>-2.5 2.5 1.0 0 0 2.356</pose></waypoint>
-          <!-- STAY at A for 6 s, then the loop restarts -->
-          <waypoint><time>20.5</time><pose>-2.5 2.5 1.0 0 0 -0.785</pose></waypoint>
+          <waypoint><time>18.5</time><pose>-2.5 2.5 1.0 0 0 2.356</pose></waypoint>
+          <!-- STAY at A for 10 s, then the loop restarts -->
+          <waypoint><time>28.5</time><pose>-2.5 2.5 1.0 0 0 -0.785</pose></waypoint>
         </trajectory>
       </script>
     </actor>

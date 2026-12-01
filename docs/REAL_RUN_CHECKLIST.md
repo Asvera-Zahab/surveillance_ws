@@ -10,7 +10,15 @@ The Flutter app's **Check** page shows the same results live.
 | 3 | `ros2 launch custom_navigation custom_nav.launch.py` | `ros2 topic info /goal_pose` shows a subscriber | goals move the robot, path shown |
 | 4 | `ros2 launch rosbridge_server rosbridge_websocket_launch.xml` | `ros2 node list` has `/rosbridge_websocket` and `/rosapi` | app connects |
 | 5 | `ros2 run image_transport republish raw compressed --ros-args -r in:=/surveillance_camera/image_raw -r out/compressed:=/surveillance_camera/image_raw/compressed` | `ros2 topic hz /surveillance_camera/image_raw/compressed` | Raw camera shows picture |
-| 6 | `ros2 launch vision_perception vision.launch.py` | `ros2 topic echo /person_activity` | activity, annotated camera, People page |
+| 6 | `ros2 launch vision_perception vision.launch.py` (starts `yolo_node` and `person_responder`) | `ros2 topic echo /person_activity`; `ros2 node list` has `/person_responder` | activity, annotated camera, People page |
+
+## One-command alternative
+
+`./run_all.sh` (or `HEADLESS=1 ./run_all.sh`) performs steps 1 to 6 and sends the initial pose. Remember `export ROS_DOMAIN_ID=30` in any extra terminal.
+
+## Watching the key test
+
+`ros2 topic echo /person_target` shows `"suspicious": true` about 5 s after the patrol person stops (they stay 10 s). Then `ros2 topic echo /goal_pose` shows one goal about 1 m from them, and the robot drives there. The person leaves after 10 s, so the robot arrives at where they were.
 
 ## What each app feature needs
 

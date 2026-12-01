@@ -33,13 +33,16 @@ source install/setup.bash
 ./run_all.sh
 ```
 
-The startup script opens a `tmux` session named `robot` with the world, AMCL localisation, custom navigation and vision. Use `Ctrl+B`, then `0` through `3`, to inspect the windows. Stop the stack with:
+The startup script opens a `tmux` session named `robot` and starts, in order, waiting for each stage to be ready: the Gazebo world (window 0), AMCL localisation (1), custom navigation (2), vision with `person_responder` (3), rosbridge (4) and camera compression (5). It also sends the initial pose (robot at the world origin) itself. Use `Ctrl+B`, then `0` through `5`, to inspect the windows.
 
 ```bash
-tmux kill-session -t robot
+HEADLESS=1 ./run_all.sh     # same, without the Gazebo window (lighter on WSL2)
+./run_all.sh stop           # stop everything (or: tmux kill-session -t robot)
 ```
 
-Set the initial pose in the Flutter app or publish `/initialpose` before sending goals. AMCL owns the map frame during a real run, so do not start `map_view.launch.py` at the same time.
+The script and the Flutter Launcher both use `ROS_DOMAIN_ID=30`. In any extra Ubuntu terminal run `export ROS_DOMAIN_ID=30` before `ros2` commands, or you will not see the robot's topics.
+
+AMCL owns the map frame during a real run, so do not start `map_view.launch.py` at the same time.
 
 ## Start the Flutter application
 
@@ -51,7 +54,7 @@ flutter pub get
 flutter run -d windows
 ```
 
-The Launcher page starts the real stack through WSL in this order: world, localisation, custom navigation, rosbridge, camera compression and YOLO. Connect to `ws://localhost:9090`, or use the WSL IP from `hostname -I` if Windows port forwarding is unavailable.
+The Launcher page starts the real stack through WSL in this order: world, localisation, custom navigation, rosbridge, camera compression and vision (YOLO plus `person_responder`). After connecting it sets the initial pose to the world origin. Connect to `ws://localhost:9090`, or use the WSL IP from `hostname -I` if Windows port forwarding is unavailable.
 
 ## Critical system flow
 
@@ -60,6 +63,14 @@ The Launcher page starts the real stack through WSL in this order: world, locali
 3. A person who remains still beyond the configured threshold is marked suspicious.
 4. `person_responder` publishes a standoff `/goal_pose` when AMCL has a pose.
 5. The planner and controller move the TurtleBot3 toward that goal while avoiding obstacles.
+
+## Offline check (no ROS needed)
+
+```bash
+python3 tools/offline_integration_check.py
+```
+
+Runs the camera projection, standoff goal, A*, pruning, smoothing and MPC on the real map with a simulated robot (needs numpy, scipy, Pillow). It checks that frames and numbers line up; it does not replace the live Gazebo run.
 
 ## Tests
 
