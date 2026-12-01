@@ -1,5 +1,6 @@
 #!/bin/bash
 # One-command start for the whole surveillance system (run inside Ubuntu/WSL).
+# First-time install/build: bash setup_env.sh   (this file only RUNS the system).
 #   ./run_all.sh              Gazebo with its window
 #   HEADLESS=1 ./run_all.sh   Gazebo without a window (lighter on WSL2)
 # Opens a tmux session "robot": 0 world, 1 loc, 2 nav, 3 vision, 4 bridge, 5 cam.
@@ -19,8 +20,8 @@ if [ "$1" = "stop" ]; then
   echo "stopped"; exit 0
 fi
 
-[ -f "$WS/install/setup.bash" ] || { echo "Build first: cd $WS && colcon build --symlink-install"; exit 1; }
-command -v tmux >/dev/null || { echo "tmux is not installed: sudo apt install tmux"; exit 1; }
+[ -f "$WS/install/setup.bash" ] || { echo "Not set up yet. Run first: bash $WS/setup_env.sh"; exit 1; }
+command -v tmux >/dev/null || { echo "tmux is not installed. Run: bash $WS/setup_env.sh"; exit 1; }
 [ -f "$WS/yolov8n.pt" ] || [ -f "$HOME/yolov8n.pt" ] || echo "WARNING: yolov8n.pt not found in $WS or ~ (vision will try to download it)"
 
 source /opt/ros/jazzy/setup.bash; source "$WS/install/setup.bash"
