@@ -1,6 +1,7 @@
-from setuptools import find_packages, setup
 import os
 from glob import glob
+
+from setuptools import find_packages, setup
 
 package_name = 'custom_navigation'
 
@@ -28,7 +29,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-		'planner_node = custom_navigation.planner_node:main',
+		  'planner_node = custom_navigation.planner_node:main',
         'controller_node = custom_navigation.controller_node:main',
         ],
     },

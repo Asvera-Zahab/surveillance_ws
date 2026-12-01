@@ -95,7 +95,7 @@ class LauncherController {
       title: 'Custom navigation',
       subtitle: "Ayela's A*, smoothing and MPC (when her launch file exists)",
       command: 'ros2 launch custom_navigation custom_nav.launch.py',
-      kill: ['custom_nav.launc[h]', 'planner_nod[e]'],
+      kill: ['custom_nav.launc[h]', 'planner_nod[e]', 'controller_nod[e]'],
     ),
   ];
 
@@ -200,11 +200,12 @@ class LauncherController {
     _procs[key]?.kill();
   }
 
-  /// Gazebo, rosbridge, camera compression and YOLO, in order, then connect.
+  /// Bring up the complete real stack in dependency order, then connect.
   Future<void> startAll() async {
     const seq = [
       ['gazebo', 10],
-      ['map_view', 3],
+      ['localization', 3],
+      ['custom_nav', 2],
       ['rosbridge', 4],
       ['cam_compress', 1],
       ['yolo', 2],

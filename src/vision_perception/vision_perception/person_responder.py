@@ -24,6 +24,7 @@ class PersonResponder(Node):
         self.last_person = None    # person position used for the last goal
         self.last_sent = None      # time the last goal was sent
         self.last_alert = None     # time of the last suspicious message
+        self.pending_target = None  # alert received before AMCL has a pose
         self.warned_pose = False
 
         self.goal_pub = self.create_publisher(PoseStamped, '/goal_pose', 10)
@@ -35,6 +36,10 @@ class PersonResponder(Node):
     def on_pose(self, msg):
         p = msg.pose.pose.position
         self.robot = (p.x, p.y)
+        if self.pending_target is not None:
+            px, py = self.pending_target
+            self.pending_target = None
+            self.maybe_send_goal(px, py, self.get_clock().now())
 
     def on_target(self, msg):
         try:
@@ -48,10 +53,14 @@ class PersonResponder(Node):
         now = self.get_clock().now()
         self.last_alert = now
         if self.robot is None:
+            self.pending_target = (px, py)
             if not self.warned_pose:
                 self.get_logger().warn('no /amcl_pose yet, set the initial pose first')
                 self.warned_pose = True
             return
+        self.maybe_send_goal(px, py, now)
+
+    def maybe_send_goal(self, px, py, now):
         if self.last_person is not None:
             moved = math.hypot(px - self.last_person[0], py - self.last_person[1])
             waited = (now - self.last_sent).nanoseconds * 1e-9
@@ -85,6 +94,7 @@ class PersonResponder(Node):
         if quiet > self.lost_sec:
             self.get_logger().info('person no longer suspicious, ready for the next alert')
             self.last_person = self.last_sent = self.last_alert = None
+            self.pending_target = None
 
 
 def main():
