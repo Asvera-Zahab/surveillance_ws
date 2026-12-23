@@ -12,6 +12,8 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
+from tf2_ros import Buffer, TransformException, TransformListener
 
 
 def make_path(points_xy, frame_id, stamp):
@@ -51,10 +53,16 @@ class PlannerNode(Node):
         self.declare_parameter('unknown_is_occupied', True)
         self.declare_parameter('los_margin_cells', 1)
         self.declare_parameter('path_spacing', 0.05)
+        self.declare_parameter('map_frame', 'map')
+        self.declare_parameter('base_frame', 'base_footprint')
 
         self.plan_map = None
         self.check_map = None
         self.pose = None
+        # /amcl_pose is only published after the robot has moved ~0.25 m, so it
+        # can be stale. The controller tracks the map->base TF, so plan from it too.
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
 
         map_qos = QoSProfile(depth=1,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL,
@@ -92,16 +100,29 @@ class PlannerNode(Node):
         p = msg.pose.pose.position
         self.pose = (p.x, p.y)
 
+    def robot_xy(self):
+        """Return the robot (x, y) in the map frame: TF first, /amcl_pose as fallback."""
+        try:
+            tf = self.tf_buffer.lookup_transform(
+                self.get_parameter('map_frame').value,
+                self.get_parameter('base_frame').value, Time())
+            t = tf.transform.translation
+            return (t.x, t.y)
+        except TransformException:
+            return self.pose
+
     def on_goal(self, msg):
         """Plan, prune and smooth a path to the goal and publish it."""
         if self.plan_map is None:
             self.get_logger().warn('No /map yet, cannot plan.')
             return
-        if self.pose is None:
-            self.get_logger().warn('No /amcl_pose yet, set the initial pose first.')
+        robot = self.robot_xy()
+        if robot is None:
+            self.get_logger().warn('No robot pose yet (map->base TF or /amcl_pose), '
+                                   'set the initial pose first.')
             return
         gm = self.plan_map
-        sx, sy = self.pose
+        sx, sy = robot
         gx, gy = msg.pose.position.x, msg.pose.position.y
 
         start = gm.nearest_free(gm.world_to_cell(sx, sy))

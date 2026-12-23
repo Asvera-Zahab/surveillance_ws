@@ -114,7 +114,7 @@ class LauncherController {
     }
   }
 
-  bool get _simulated => ros.demo.value || !Platform.isWindows;
+ bool get _simulated => ros.demo.value || kIsWeb || !Platform.isWindows;
 
   ProcDef _def(String key) => defs.firstWhere((d) => d.key == key);
 
